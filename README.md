@@ -78,6 +78,12 @@ Testler DPAPI'yi atlar (anahtar enjekte edilir) ve Chrome GCM, Firefox
 3DES+PBES2/AES, çerez/kart dışa aktarımı, boyut/uzantı filtreleri, arşiv
 bölme ve yükleme hata yayılımını kapsar.
 
+## Rust portu
+
+`rust/` aynı toplayıcıların Rust karşılığı: tek 3 MB exe, statik CRT, DLL'siz,
+12 test, VM'de DPAPI/AES-GCM uçtan uca doğrulandı. Ayrıntı ve AV sonuçları:
+`rust/README.md`.
+
 ## Kapsam dışı / sonraki adımlar
 
 - Chrome v20 için `app_bound_encrypted_key` sistem katmanı SYSTEM ister
